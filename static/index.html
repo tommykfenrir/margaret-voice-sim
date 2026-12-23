@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Margaret — Aged Care Voice Simulation</title>
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="healthDot" title="Checking Ollama connection..."></span>
+        <div>
+          <div class="brand-title">Margaret</div>
+          <div class="brand-sub">Voice Care Simulation</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="pill-btn" id="transcriptToggleBtn" type="button" aria-expanded="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span id="transcriptToggleLabel">Show Text</span>
+        </button>
+        <button class="pill-btn" id="hudToggleBtn" type="button" aria-expanded="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          Observer HUD
+        </button>
+        <button class="pill-btn" id="muteBtn" type="button" title="Toggle voice playback">
+          <span id="muteIcon">🔊</span>
+          <span id="muteLabel">Voice On</span>
+        </button>
+        <button class="pill-btn danger-soft" id="endBtn" type="button" disabled>
+          End &amp; Feedback
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Layout -->
+    <div class="workspace">
+      <main class="stage">
+        <!-- Welcome Screen -->
+        <section class="welcome-card" id="welcomeCard">
+          <div class="welcome-badge">Student Practice Scenario</div>
+          <h1>A conversation with Margaret</h1>
+          <p class="welcome-lead">
+            Margaret is an <strong>82-year-old resident</strong> living with mild memory loss.
+            She has been reluctant to shower today. Speak naturally using your microphone —
+            she will listen, remember what you say, and respond in her own voice.
+          </p>
+          <div class="welcome-points">
+            <div class="w-point">
+              <span class="w-icon">🎙️</span>
+              <div><strong>Voice first</strong><br />Hold Space or tap Speak to talk</div>
+            </div>
+            <div class="w-point">
+              <span class="w-icon">🤍</span>
+              <div><strong>Person-centered</strong><br />Tone, pacing &amp; consent matter</div>
+            </div>
+            <div class="w-point">
+              <span class="w-icon">📝</span>
+              <div><strong>End debrief</strong><br />Feedback on communication, consent &amp; dignity</div>
+            </div>
+          </div>
+          <div class="welcome-footer">
+            <button class="primary-btn" id="startBtn" type="button">Start Conversation</button>
+            <span class="status-hint" id="welcomeStatus">Checking local Ollama model...</span>
+          </div>
+        </section>
+
+        <!-- Active Session View -->
+        <section class="session-view voice-only hidden" id="sessionView">
+          <!-- Distress / Out-of-Character Banner -->
+          <div class="distress-banner hidden" id="distressBanner" role="alert">
+            <div class="distress-header">
+              <span class="distress-pill">Out of Character • Facilitator Check-In</span>
+            </div>
+            <p id="distressText"></p>
+            <div class="distress-actions">
+              <span class="trainer-callout">Please contact your <strong>trainer or instructor</strong> for support.</span>
+              <div class="distress-btns">
+                <button class="pill-btn" id="resumeBtn" type="button">I'm okay — Resume</button>
+                <button class="pill-btn primary-soft" id="distressEndBtn" type="button">End &amp; Debrief</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Avatar Header -->
+          <div class="persona-stage">
+            <div class="avatar-ring" id="avatarRing" data-state="idle">
+              <div class="pulse-ring r1"></div>
+              <div class="pulse-ring r2"></div>
+              <div class="avatar-core" id="avatarCore">
+                <span id="avatarInitial">M</span>
+              </div>
+            </div>
+            <div class="persona-meta">
+              <div class="persona-name" id="personaName">Margaret</div>
+              <div class="persona-desc" id="personaDesc">82 · Mild memory loss · Room 14</div>
+              <div class="live-status" id="liveStatus">Ready when you are</div>
+            </div>
+          </div>
+
+          <!-- Transcript (hidden by default for voice-first mode) -->
+          <div class="transcript hidden" id="transcript" aria-live="polite"></div>
+
+          <!-- Live Interim Caption -->
+          <div class="interim-bar hidden" id="interimBar">
+            <span class="interim-dot"></span>
+            <span id="interimText">Listening...</span>
+            <div class="mic-level" title="Live microphone level"><div class="mic-level-fill" id="micLevelFill"></div></div>
+          </div>
+
+          <!-- Voice Dock -->
+          <div class="controls-dock">
+            <div class="dock-row">
+              <button class="pill-btn tiny" id="handsFreeBtn" type="button" aria-pressed="false" title="Auto-listen after Margaret finishes speaking">
+                Hands-free: Off
+              </button>
+
+              <button class="mic-btn" id="micBtn" type="button" aria-label="Speak to Margaret">
+                <svg class="mic-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" x2="12" y1="19" y2="22"/>
+                </svg>
+                <span id="micLabel">Tap to Speak</span>
+              </button>
+
+              <button class="pill-btn tiny" id="typeToggleBtn" type="button" aria-expanded="false">
+                Type
+              </button>
+            </div>
+
+            <form class="text-form hidden" id="textForm">
+              <input
+                type="text"
+                id="textInput"
+                placeholder="Type what you want to say to Margaret..."
+                autocomplete="off"
+              />
+              <button class="primary-btn small" type="submit" id="sendTextBtn">Send</button>
+            </form>
+
+            <div class="dock-hint" id="dockHint">
+              Tip: tap <strong>Tap to Speak</strong> or hold <strong>Space</strong> to talk.
+            </div>
+          </div>
+        </section>
+
+        <!-- End-of-Session Feedback View -->
+        <section class="feedback-view hidden" id="feedbackView">
+          <div class="feedback-header">
+            <div>
+              <div class="welcome-badge">Session Debrief</div>
+              <h2>Your Feedback with Margaret</h2>
+            </div>
+            <button class="pill-btn" id="replayFeedbackBtn" type="button">🔊 Play Audio</button>
+          </div>
+
+          <p class="feedback-overall" id="feedbackOverall"></p>
+
+          <div class="feedback-grid" id="feedbackGrid"></div>
+
+          <div class="next-tip-card">
+            <div class="next-tip-label">Try next time</div>
+            <p id="feedbackNextTip"></p>
+          </div>
+
+          <div class="trajectory-card">
+            <div class="hud-label">Margaret's Comfort Journey (1 = Guarded · 5 = Trusting)</div>
+            <div id="feedbackSparkline" class="sparkline-wrap"></div>
+          </div>
+
+          <div class="feedback-footer">
+            <button class="primary-btn" id="restartBtn" type="button">Start New Conversation</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Toggleable Observer / Trainer HUD -->
+      <aside class="observer-hud hidden" id="observerHud" aria-label="Observer HUD">
+        <div class="hud-head">
+          <div>
+            <div class="hud-title">Observer HUD</div>
+            <div class="hud-sub">Live trainer telemetry</div>
+          </div>
+          <button class="icon-close" id="hudCloseBtn" type="button" aria-label="Close Observer HUD">×</button>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label-row">
+            <span class="hud-label">Comfort Level</span>
+            <span class="hud-value" id="hudComfortVal">2 / 5</span>
+          </div>
+          <div class="comfort-bar">
+            <div class="comfort-fill" id="hudComfortFill" style="width: 40%;"></div>
+          </div>
+          <div class="hud-badges">
+            <span class="state-chip" id="hudTrust">uneasy</span>
+            <span class="state-chip" id="hudWillingness">hesitant</span>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label">Last Detected Student Tone</div>
+          <div class="tone-pill" id="hudTone" data-tone="neutral">neutral</div>
+          <p class="hud-reason" id="hudToneReason">Opening conversation</p>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label">Comfort Trajectory</div>
+          <div id="hudSparkline" class="sparkline-wrap"></div>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label">Memory Ledger</div>
+          <ul class="memory-list" id="hudMemory">
+            <li class="empty-note">Nothing promised or remembered yet.</li>
+          </ul>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label">Turn Log</div>
+          <div class="turn-log" id="hudTurns">
+            <div class="empty-note">Waiting for first student turn.</div>
+          </div>
+        </div>
+
+        <div class="hud-card small-meta" id="hudMeta">
+          Model: loading...
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Error Toast -->
+  <div class="toast hidden" id="toast" role="status"></div>
+
+  <script src="/static/app.js?v=5"></script>
+</body>
+</html>
